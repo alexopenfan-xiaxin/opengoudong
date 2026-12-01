@@ -20,7 +20,7 @@
 #   tools/               <- 构建脚本、补丁链、shim、verify、签名密钥
 #   .github/workflows/android-build.yml
 #   .gitignore
-# 永远不进：coinops/、probe_*.py、AGENTS.md、build/、goudong.apk（官方原始包）、
+# 永远不进：coinops/、archive/（历史探测与 recon 归档）、AGENTS.md、build/、goudong.apk（官方原始包）、
 #           *state.json / *.log / 代理池缓存等运行期产物。
 set -euo pipefail
 
@@ -78,13 +78,15 @@ fi
 log "同步白名单文件"
 mkdir -p "$SNAP/.github/workflows" "$SNAP/docs/preview" "$SNAP/tools"
 
-sync_dir() {  # $1=src $2=dst
+sync_dir() {  # $1=src $2=dst [$3=extra exclude pattern]
   rm -rf "$2"; mkdir -p "$2"
   ( cd "$1" && tar -cf - \
       --exclude='__pycache__' --exclude='*.pyc' --exclude='*.log' \
-      --exclude='.DS_Store' . ) | ( cd "$2" && tar -xf - )
+      --exclude='.DS_Store' ${3:+--exclude="$3"} . ) | ( cd "$2" && tar -xf - )
 }
-sync_dir "$ROOT/tools" "$SNAP/tools"
+# 上游 overlay 的差异文件（第 45 轮起 64MB、2,500+ 个类）不随公开仓库分发：
+# 公开仓库本来也不含官方原始包 goudong.apk，无法构建；只保留 tooling/ 与 README 作为方法参考。
+sync_dir "$ROOT/tools" "$SNAP/tools" './upstream-*/files'
 sync_dir "$ROOT/docs/aegis" "$SNAP/docs/aegis"
 
 cp -f "$ROOT"/docs/version-diff-*.md "$SNAP/docs/" 2>/dev/null || true

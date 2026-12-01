@@ -8,6 +8,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import java.lang.reflect.InvocationTargetException
@@ -60,6 +61,14 @@ object HomeFirstCut {
             return unwrap(m.invoke(fragment, arg)) as View
         }
 
+        // 第 46 轮 Fathom Veil：首屏顶部一张「海景小景」——图片全部由代码绘制
+        // （dusk / dawn / moonlit / mist 四套调色板），小景是唯一允许出现暖色的地方。
+        try {
+            root.addView(seascapeHero(ctx, snapshot), 0)
+        } catch (t: Throwable) {
+            DiagLog.warn("HOME", "home.hero.failed", "err" to (t.message ?: t.javaClass.simpleName))
+        }
+
         root.addView(card("profileCard", snapshot))
         root.addView(card("heroCard", snapshot))
 
@@ -109,6 +118,67 @@ object HomeFirstCut {
             restyleSummary(coins)
         }
         root.addView(coins)
+    }
+
+
+    /** 首屏海景：28dp 圆角小景 + 左下角 kicker / 大标题（规格里的 picture scrim 结构）。 */
+    private fun seascapeHero(ctx: Context, snapshot: Any): View {
+        val frame = FrameLayout(ctx)
+        val density = ctx.resources.displayMetrics.density
+        val pad = (16 * density).toInt()
+        frame.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, (168 * density).toInt()
+        ).apply { bottomMargin = (10 * density).toInt() }
+        frame.background = FathomVeil.seascape(ctx, moodOfTheDay(), 28f)
+        frame.clipToOutline = false
+
+        val column = LinearLayout(ctx)
+        column.orientation = LinearLayout.VERTICAL
+        column.setPadding(pad, 0, pad, pad)
+
+        val kicker = TextView(ctx)
+        kicker.text = "TONIGHT · TIDE"
+        kicker.setTextColor(FathomVeil.TEXT_LABEL)
+        kicker.textSize = 12f
+        FathomVeil.styleText(kicker, ctx, 3)
+
+        val title = TextView(ctx)
+        title.text = heroTitle(snapshot)
+        title.setTextColor(0xFFFFFFFF.toInt())
+        title.textSize = 26f
+        FathomVeil.styleText(title, ctx, 0)
+
+        column.addView(kicker)
+        column.addView(title)
+
+        val lp = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT
+        )
+        lp.gravity = android.view.Gravity.BOTTOM or android.view.Gravity.START
+        frame.addView(column, lp)
+        return frame
+    }
+
+    /** 按时间挑一套海景调色板：清晨 mist、白天 dawn、黄昏 dusk、夜里 moonlit。 */
+    private fun moodOfTheDay(): Int {
+        val h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        return when {
+            h in 5..9 -> FathomVeil.MOOD_MIST
+            h in 10..16 -> FathomVeil.MOOD_DAWN
+            h in 17..20 -> FathomVeil.MOOD_DUSK
+            else -> FathomVeil.MOOD_MOONLIT
+        }
+    }
+
+    /** 拿快照里的昵称当标题，取不到就用固定文案（反射失败不抛）。 */
+    private fun heroTitle(snapshot: Any): String {
+        return try {
+            val profile = snapshot.javaClass.getMethod("getProfile").invoke(snapshot)
+            val nick = profile?.javaClass?.getMethod("getNickname")?.invoke(profile) as? String
+            if (!nick.isNullOrBlank()) nick else "今晚潮汐"
+        } catch (t: Throwable) {
+            "今晚潮汐"
+        }
     }
 
     private fun protocolIssues(fragment: Any, snapshot: Any): List<*> {

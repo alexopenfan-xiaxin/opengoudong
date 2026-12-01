@@ -68,10 +68,10 @@ open class LiquidGlassNavBar @JvmOverloads constructor(
         // "const 'val' initializer should be a constant value"），用普通 val。
 
         /** 深色主题下的选中色，取自旧实现 `drawItems` 的 liquid 色 */
-        val DARK_SELECTED_TINT = 0xFF5EEAD4.toInt()
+        val DARK_SELECTED_TINT = 0xFFFFFFFF.toInt()
 
         /** 颜色查不到时的兜底（Material 默认紫，仅防御性） */
-        val FALLBACK_BRAND = 0xFF0A84FF.toInt()
+        val FALLBACK_BRAND = 0xFFFFFFFF.toInt()
     }
 
     private val items = ArrayList<Item>()
@@ -151,11 +151,10 @@ open class LiquidGlassNavBar @JvmOverloads constructor(
         // [E] 选中项配色按主题分叉，对齐旧实现 drawItems 的 `dark ? liquid : brand`
         selectedTintColor = resolveSelectedTint(context)
 
-        // 浅色主题：整条白玻璃贴白底几乎不可见（真机图 二）——轻微深色染色 + 库自带阴影做分隔
-        if (!isDarkTheme(context)) {
-            setGlassTint(0xFF101A2E.toInt(), 0.16f)
-            enableShadow = true
-        }
+        // 第 46 轮 Fathom Veil：dock 就是那块「水面」——#20427F 94%，深浅两种外观一致。
+        // 玻璃材质本身继续走库（用户要求），只把染色压到规格色。
+        setGlassTint(0xFF20427F.toInt(), 0.94f)
+        enableShadow = false
 
         // [C] 复刻旧实现的系统栏 inset 监听（LiquidGlassTabLayout 本身没有任何 inset 逻辑）
         ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
@@ -417,6 +416,20 @@ open class LiquidGlassNavBar @JvmOverloads constructor(
         }
     }
 
+    /** 上游 2.12.18 的 JdPortalFragment / MainActivity 新版会读这些属主方法。 */
+    open fun getItems(): List<Item> = ArrayList(items)
+
+    open fun getOnItemSelected(): ((Int) -> Boolean)? = onItemSelected
+
+    open fun getOnItemReselected(): ((Int) -> Unit)? = onItemReselected
+
+    open fun getSelectedIndex(): Int = selectedTabPosition
+
+    open fun selectedId(): Int = items.getOrNull(selectedTabPosition)?.id ?: -1
+
+    /** 库自己管指示器动画（没有对外状态），恒 false 即可满足上游只读调用。 */
+    open fun isAnimating(): Boolean = false
+
     open fun setOnItemSelected(listener: (Int) -> Boolean) {
         onItemSelected = listener
     }
@@ -536,13 +549,8 @@ open class LiquidGlassNavBar @JvmOverloads constructor(
      * 编译期拿不到 app 的 `R`，用 `getIdentifier` 解析；`theme.json` 改色后仍能跟上。
      */
     private fun resolveSelectedTint(context: Context): Int {
-        if (isDarkTheme(context)) return DARK_SELECTED_TINT
-        val id = context.resources.getIdentifier("brand_primary", "color", context.packageName)
-        if (id == 0) {
-            DiagLog.warn("NAV", "nav.brand.missing", "pkg" to context.packageName)
-            return FALLBACK_BRAND
-        }
-        return runCatching { context.resources.getColor(id, context.theme) }.getOrDefault(FALLBACK_BRAND)
+        // Fathom Veil：白就是强调色（选中态 100%，未选中 58%），不再读品牌色
+        return 0xFFFFFFFF.toInt()
     }
 
     private fun resolveIcon(context: Context, resId: Int): android.graphics.drawable.Drawable? {
