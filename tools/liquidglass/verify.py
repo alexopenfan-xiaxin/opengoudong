@@ -54,24 +54,6 @@ import zipfile
 RESULTS: list[tuple[int, bool, str]] = []
 
 
-def _code_only(text: str) -> str:
-    """Drop @Metadata / annotation payloads: Kotlin's descriptor strings there are
-    not dex-level references and must not count as code links."""
-    out, in_ann = [], False
-    for ln in text.split("\n"):
-        st = ln.strip()
-        if st.startswith(".annotation"):
-            in_ann = True
-            continue
-        if st.startswith(".end annotation"):
-            in_ann = False
-            continue
-        if in_ann:
-            continue
-        out.append(ln)
-    return "\n".join(out)
-
-
 def check(number: int, ok: bool, detail: str) -> bool:
     RESULTS.append((number, bool(ok), detail))
     print(f"  [{'PASS' if ok else 'FAIL'}] #{number}: {detail}")
@@ -440,11 +422,9 @@ def assert_dex_layout(apk_path: str, expect_dex: int) -> None:
             return
 
         defined = {name: dex_defined_classes(apk.read(name)) for name in entries}
-        # 第 45 轮起 classes15 = Tink（871 个类），shim 仍在 classes14：shim dex 由名字钉死，
-        # 不再用「最后一个 dex」推断。
-        last = "classes14.dex" if "classes14.dex" in defined else entries[-1]
-        has_tab = TAB_LAYOUT in defined.get(last, set())
-        has_nav = NAV_BAR in defined.get(last, set())
+        last = entries[-1]
+        has_tab = TAB_LAYOUT in defined[last]
+        has_nav = NAV_BAR in defined[last]
         check(
             3,
             has_tab and has_nav,
@@ -681,7 +661,7 @@ def assert_widgets_glassed(smali_dec: str) -> None:
     for path in _smali_files(smali_dec):
         if "/com/goudong/" not in path.replace(os.sep, "/"):
             continue
-        if "Lcom/google/android/material/tabs/TabLayout" in _code_only(io_open(path)):
+        if "Lcom/google/android/material/tabs/TabLayout" in io_open(path):
             leftovers.append(os.path.basename(path))
     if leftovers:
         problems.append(f"material TabLayout still referenced by: {leftovers[:5]}")
@@ -1211,9 +1191,6 @@ def assert_round14_ui(src_dir: str, smali_dec: str, smali14: str) -> None:
         h = io_open(helper)
         head = h.find(".method public final ensureInitialized(Landroid/content/Context;)V")
         if head < 0:
-            # 上游 2.12.18 把返回类型改成 Z（第 45 轮跟进）
-            head = h.find(".method public final ensureInitialized(Landroid/content/Context;)Z")
-        if head < 0:
             problems.append("JPushHelper.ensureInitialized missing")
         else:
             body = h[head:h.find(".end method", head)]
@@ -1343,9 +1320,7 @@ def assert_round15_ui(src_dir: str, smali_dec: str, smali14: str) -> None:
         problems.append("goudong_bg_window.xml missing")
     for f in ("res/values/styles.xml", "res/values-night/styles.xml"):
         p = os.path.join(smali_dec, f)
-        # 第 46 轮把窗口背景换成 Fathom Veil 的地面（两者都算「主题挂了窗口背景」）
-        if not os.path.exists(p) or not any(
-                k in io_open(p) for k in ("goudong_bg_window", "gd_fathom_ground")):
+        if not os.path.exists(p) or "goudong_bg_window" not in io_open(p):
             problems.append(f"{f}: Theme.AndroidJD missing windowBackground")
     for f in ("res/values/colors.xml", "res/values-night/colors.xml"):
         p = os.path.join(smali_dec, f)
@@ -1559,12 +1534,12 @@ def assert_round21_changes(src_dir: str, smali_dec: str, smali14: str) -> None:
     yml = os.path.join(smali_dec, "apktool.yml")
     if not os.path.exists(yml):
         problems.append("apktool.yml missing")
-    elif "versionName: 2.12.18" not in io_open(yml):
-        problems.append("versionName is not 2.12.18")
+    elif "versionName: 2.11.50" not in io_open(yml):
+        problems.append("versionName is not 2.11.50")
 
     check(26, not problems, "; ".join(problems) if problems else
           "round-21: capsule animate + no-reload + serial GONE (5/page dots removed in round 30)"
-          " + early crash capture + version 2.12.18")
+          " + early crash capture + version 2.11.50")
 
 
 def assert_home_first_cut(smali_dec: str, smali14: str) -> None:
@@ -1584,7 +1559,7 @@ def assert_home_first_cut(smali_dec: str, smali14: str) -> None:
     else:
         text = io_open(home)
         m = re.search(
-            r"\.method private final renderHome\(Lcom/goudong/jd/data/model/PortalHomeSnapshot;Z\)V(.*?)\.end method",
+            r"\.method private final renderHome\(Lcom/goudong/jd/data/model/PortalHomeSnapshot;\)V(.*?)\.end method",
             text,
             re.S,
         )
@@ -1758,8 +1733,8 @@ def assert_round23_changes(src_dir: str, smali_dec: str, smali14: str) -> None:
     yml = os.path.join(smali_dec, "apktool.yml")
     if not os.path.exists(yml):
         problems.append("apktool.yml missing")
-    elif "versionName: 2.12.18" not in io_open(yml):
-        problems.append("versionName is not 2.12.18")
+    elif "versionName: 2.11.50" not in io_open(yml):
+        problems.append("versionName is not 2.11.50")
 
     check(28, not problems, "; ".join(problems) if problems else
           "round-23: droplet animate + floating header + home order + fixed tabs + jd task"
@@ -1884,12 +1859,12 @@ def assert_round24_changes(src_dir: str, smali_dec: str, smali14: str) -> None:
     else:
         problems.append("CoinLogActivity.smali missing")
 
-    # ---- 6) 版本号 2.12.18 ----
+    # ---- 6) 版本号 2.11.50 ----
     yml = os.path.join(smali_dec, "apktool.yml")
     if not os.path.exists(yml):
         problems.append("apktool.yml missing")
-    elif "versionName: 2.12.18" not in io_open(yml):
-        problems.append("versionName is not 2.12.18")
+    elif "versionName: 2.11.50" not in io_open(yml):
+        problems.append("versionName is not 2.11.50")
 
     # ---- 7) dex 侧：两个新 shim 类都编进了 classes14 ----
     for cls in ("RushDockInset", "CoinGlassHeader"):
@@ -1899,7 +1874,7 @@ def assert_round24_changes(src_dir: str, smali_dec: str, smali14: str) -> None:
 
     check(29, not problems, "; ".join(problems) if problems else
           "round-24: rush dock inset x7 + proxy unmount + coin glass header (4 tabs; back fab removed in round 33)"
-          " + pagination removed in round 30 + 2.12.18")
+          " + pagination removed in round 30 + 2.11.50")
 
 def assert_round25_changes(src_dir: str, smali_dec: str, smali14: str) -> None:
     """#30 第 30 轮：底部 tab 原样恢复到 lg20（去动画）+ 活动中心分页整体删除。"""
@@ -2024,8 +1999,8 @@ def assert_round25_changes(src_dir: str, smali_dec: str, smali14: str) -> None:
          "FloatingHeader round-32 full-height host")
 
     yml = os.path.join(smali_dec, "apktool.yml")
-    if not os.path.exists(yml) or "versionName: 2.12.18" not in io_open(yml):
-        problems.append("versionName is not 2.12.18")
+    if not os.path.exists(yml) or "versionName: 2.11.50" not in io_open(yml):
+        problems.append("versionName is not 2.11.50")
 
     for cls in ("BackdropCapture", "GlassKit", "LiquidGlassNavBar", "FloatingHeader", "RushDockInset", "CoinGlassHeader"):
         path = os.path.join(smali14, "com", "example", "liquidglass", f"{cls}.smali")
@@ -2041,7 +2016,7 @@ def assert_round25_changes(src_dir: str, smali_dec: str, smali14: str) -> None:
         problems.append("ActivityPageDots.smali still in classes14 (round-30 removal failed)")
 
     check(30, not problems, "; ".join(problems) if problems else
-          "round-30: dock restored verbatim to lg20 (no animation change) + activity pagination removed + 2.12.18")
+          "round-30: dock restored verbatim to lg20 (no animation change) + activity pagination removed + 2.11.50")
 
 
 def assert_no_undefined_regs(smali_dec: str) -> None:
@@ -2151,15 +2126,15 @@ def assert_round35_changes(src_dir: str, smali_dec: str, smali14: str) -> None:
         if heads != ends:
             problems.append(f"KugouRushHubFragment.smali: .method {heads} != .end method {ends}")
 
-    # ---- 3) 版本号 2.12.18 / versionCode 167 ----------------------------------
+    # ---- 3) 版本号 2.11.50 / versionCode 167 ----------------------------------
     yml = os.path.join(smali_dec, "apktool.yml")
     if not os.path.exists(yml):
         problems.append("apktool.yml missing")
     else:
         y = io_open(yml)
-        if "versionName: 2.12.18" not in y:
-            problems.append("versionName is not 2.12.18")
-        if not re.search(r"^\s*versionCode: 213$", y, re.M):
+        if "versionName: 2.11.50" not in y:
+            problems.append("versionName is not 2.11.50")
+        if not re.search(r"^\s*versionCode: 176$", y, re.M):
             problems.append("versionCode is not 167")
 
     check(31, not problems, "; ".join(problems) if problems else
@@ -2235,27 +2210,27 @@ def assert_round36_fixed_row(src_dir: str, smali_dec: str, smali14: str) -> None
         if "Lcom/example/liquidglass/GlassTabLayout;->" in t:
             problems.append("KugouRushHubFragment: the removed fixed-row tab came back")
 
-    # 发行号 2.12.18 / versionCode 167
+    # 发行号 2.11.50 / versionCode 167
     yml = os.path.join(smali_dec, "apktool.yml")
     if not os.path.exists(yml):
         problems.append("apktool.yml missing")
     else:
         y = io_open(yml)
-        if "versionName: 2.12.18" not in y:
-            problems.append("versionName is not 2.12.18")
-        if not re.search(r"^\s*versionCode: 213$", y, re.M):
+        if "versionName: 2.11.50" not in y:
+            problems.append("versionName is not 2.11.50")
+        if not re.search(r"^\s*versionCode: 176$", y, re.M):
             problems.append("versionCode is not 167")
 
     check(33, not problems, "; ".join(problems) if problems else
           "round-36: FloatingHeader.attachFixedRow capability intact (real window coordinates + "
           "row visibility self-heal + one-shot geometry diagnostics); the hub fixed tab row it "
-          "was written for was removed in round 39 (see #37) + 2.12.18")
+          "was written for was removed in round 39 (see #37) + 2.11.50")
 
 
 def assert_round37_ios26(src_dir: str, smali_dec: str, smali14: str) -> None:
     """#34 第 37/38 轮：iOS 26 全局重设计 —— 配色家族 / 字号阶 / Toast/对话框换库成品 /
     底栏收缩与触感 / 顶部 scroll-edge 与弹性动画 / Hub 固定页头定位（几何量法）/
-    玻璃只留在 chrome（内容卡与控件不玻璃，第 38 轮回退）/ 发行号 2.12.18。"""
+    玻璃只留在 chrome（内容卡与控件不玻璃，第 38 轮回退）/ 发行号 2.11.50。"""
     problems = []
     shim_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                             "liquidglass", "shim")
@@ -2267,10 +2242,10 @@ def assert_round37_ios26(src_dir: str, smali_dec: str, smali14: str) -> None:
         problems.append("theme.json missing")
     else:
         t = io_open(theme)
-        for needle in ('"brand_primary": "#FFFFFFFF"', '"surface_card": "#1AFFFFFF"',
-                       '"text_secondary": "#C2FFFFFF"', '"border_default": "#47FFFFFF"'):
+        for needle in ('"brand_primary": "#FF0A84FF"', '"brand_primary": "#FF64D2FF"',
+                       '"text_primary": "#FF1C1C1E"', '"chip_bg": "#1F787880"'):
             if needle not in t:
-                problems.append(f"theme.json missing Fathom Veil token {needle}")
+                problems.append(f"theme.json missing iOS token {needle}")
 
     # ---- 2) shim：内容层玻璃化 + 黑元素根治 -----------------------------------
     kit = os.path.join(shim_dir, "GlassKit.kt")
@@ -2348,15 +2323,15 @@ def assert_round37_ios26(src_dir: str, smali_dec: str, smali14: str) -> None:
         if not os.path.exists(p):
             problems.append(f"{cls}.smali missing in classes14")
 
-    # ---- 6) 发行号 2.12.18 ------------------------------------------------------
+    # ---- 6) 发行号 2.11.50 ------------------------------------------------------
     yml = os.path.join(smali_dec, "apktool.yml")
     if not os.path.exists(yml):
         problems.append("apktool.yml missing")
-    elif "versionName: 2.12.18" not in io_open(yml):
-        problems.append("versionName is not 2.12.18")
+    elif "versionName: 2.11.50" not in io_open(yml):
+        problems.append("versionName is not 2.11.50")
 
     check(34, not problems, "; ".join(problems) if problems else
-          "round-37/38/46: Fathom Veil palette (white-on-dusk-blue) + type scale (15sp/34sp) + LiquidGlassToast/DialogBuilder wired"
+          "round-37/38: iOS 26 palette + type scale (15sp/34sp) + LiquidGlassToast/DialogBuilder wired"
           " + dock minimize-on-scroll & haptics + top scroll-edge & spring"
           " + hub fixed row located by measuring top chrome;"
           " glass stays in the chrome layer only (cards + controls glass-free)")
@@ -2592,7 +2567,7 @@ def assert_round39_kugou_entry_picker(src_dir: str, smali_dec: str, smali14: str
         n_call = t.count(call)
         if n_call != 1:
             problems.append(f"ProjectRushListFragment: picker wiring x{n_call} (expected 1)")
-        # 第 43 轮起入口卡片由上游 2.12.18 的 onCreateView 生成，寄存器号由 R8 决定
+        # 第 43 轮起入口卡片由上游 2.11.50 的 onCreateView 生成，寄存器号由 R8 决定
         # （v2/v9 都会出现），只断言「卡片标题在 picker 调用之前」这一语义。
         at = t.find(call)
         cards = [m.start() for m in re.finditer(r'const-string [vp]\d+, "\\u9177\\u72d7\\u62a2\\u5151"', t)]
@@ -2638,21 +2613,21 @@ def assert_round39_kugou_entry_picker(src_dir: str, smali_dec: str, smali14: str
     if os.path.exists(dead):
         problems.append("dead tab-selected listener class KugouRushHubFragment$onCreateView$2$2 still present")
 
-    # 发行号 2.12.18 / versionCode 167（本轮的补丁链尾）
+    # 发行号 2.11.50 / versionCode 167（本轮的补丁链尾）
     yml = os.path.join(smali_dec, "apktool.yml")
     if not os.path.exists(yml):
         problems.append("apktool.yml missing")
     else:
         y = io_open(yml)
-        if "versionName: 2.12.18" not in y:
-            problems.append("versionName is not 2.12.18")
-        if not re.search(r"^\s*versionCode: 213$", y, re.M):
+        if "versionName: 2.11.50" not in y:
+            problems.append("versionName is not 2.11.50")
+        if not re.search(r"^\s*versionCode: 176$", y, re.M):
             problems.append("versionCode is not 167")
 
     check(37, not problems, "; ".join(problems) if problems else
           "round-39: kugou rush entry expands a self-drawn version picker (concept / std) instead of "
           "jumping straight into the concept page; the in-page concept/std glass tab bar is fully "
-          "removed (view + field + fixed-row wiring + dead listener) + 2.12.18")
+          "removed (view + field + fixed-row wiring + dead listener) + 2.11.50")
 
 
 def assert_round40_elm_entry_picker(src_dir: str, smali_dec: str, smali14: str) -> None:
@@ -2671,7 +2646,7 @@ def assert_round40_elm_entry_picker(src_dir: str, smali_dec: str, smali14: str) 
       2) classes14 产物里 `installElm` 与两个反射目标都在；
       3) 调用点：`ProjectRushListFragment` 的饿了么卡片**之后**恰好接一次 `installElm`，
          且酷狗那次 `installKugou` 也还在（两个入口互不覆盖）；
-      4) 版本 2.12.18 / 167。
+      4) 版本 2.11.50 / 167。
     """
     problems = []
 
@@ -2745,15 +2720,15 @@ def assert_round40_elm_entry_picker(src_dir: str, smali_dec: str, smali14: str) 
         problems.append("apktool.yml missing")
     else:
         y = io_open(yml)
-        if "versionName: 2.12.18" not in y:
-            problems.append("versionName is not 2.12.18")
-        if not re.search(r"^\s*versionCode: 213$", y, re.M):
+        if "versionName: 2.11.50" not in y:
+            problems.append("versionName is not 2.11.50")
+        if not re.search(r"^\s*versionCode: 176$", y, re.M):
             problems.append("versionCode is not 167")
 
     check(38, not problems, "; ".join(problems) if problems else
           "round-40: elm rush entry expands the same self-drawn picker (周五抢兑 / 日常抢兑) and "
           "jumps straight in — the intermediate type-selection page is no longer entered; the shim "
-          "is generalized to RushEntryPicker (one panel implementation, one tag per kind) + 2.12.18")
+          "is generalized to RushEntryPicker (one panel implementation, one tag per kind) + 2.11.50")
 
 
 def _round41_join_smali(smali14: str, prefix: str) -> tuple[bool, str]:
@@ -2797,7 +2772,7 @@ def assert_round41_daily_auto_checkin(src_dir: str, smali_dec: str, smali14: str
       4) 汇报结果三条出口：玻璃 Toast、任务页小字、CrashCatcher 诊断行；
       5) 开关安装点：`TasksFragment.applyDashboard` 与 `renderCurrentTab` 各恰好一次，
          且都在对应方法内部；开关是 `SwitchCompat`（appcompat 1.7.0，与包内版本一致）；
-      6) 版本 2.12.18 / 167。
+      6) 版本 2.11.50 / 167。
     """
     problems = []
 
@@ -2908,16 +2883,16 @@ def assert_round41_daily_auto_checkin(src_dir: str, smali_dec: str, smali14: str
         problems.append("apktool.yml missing")
     else:
         y = io_open(yml)
-        if "versionName: 2.12.18" not in y:
-            problems.append("versionName is not 2.12.18")
-        if not re.search(r"^\s*versionCode: 213$", y, re.M):
+        if "versionName: 2.11.50" not in y:
+            problems.append("versionName is not 2.11.50")
+        if not re.search(r"^\s*versionCode: 176$", y, re.M):
             problems.append("versionCode is not 167")
 
     check(39, not problems, "; ".join(problems) if problems else
           "round-41: daily auto check-in + pray on the first foreground of the day (ON by default), "
           "gated by login + a same-day local marker AND the server-side dashboard truth, reported through "
           "a glass toast / a caption under the task card / the in-package diagnostic log; the "
-          "toggle sits next to the 每日任务 title; no new build dependency + 2.12.18")
+          "toggle sits next to the 每日任务 title; no new build dependency + 2.11.50")
 
 
 # --------------------------------------------------------------------------- #
@@ -2937,7 +2912,7 @@ def assert_round42_upstream_2_11_40(smali_dec: str) -> None:
         （第 34 轮起 BuildConfig 曾停在旧版本，这里钉住防漂移）。
 
     本断言只钉「本轮移植合同」；跨轮回归网（更新检查 #10 / pager id #36 / 自动打卡 #39）
-    由各自断言负责。反向注入验证：r42 的一次性注入脚本已清理（同类现役件见 `tools/reverse-injection/`）。
+    由各自断言负责。反向注入验证：build/r42-reverse-injection.py。
     """
     problems = []
 
@@ -2973,11 +2948,9 @@ def assert_round42_upstream_2_11_40(smali_dec: str) -> None:
             problems.append("MainActivity stale handleUnauthorized()V survived")
         if "shouldDeferUnauthorizedHandling" not in t:
             problems.append("MainActivity not wired to shouldDeferUnauthorizedHandling")
-        for needle in ("launchAuth", "enterAfterLogin"):
-            if needle not in t:
-                problems.append(f"MainActivity missing {needle} (2.12.18 session flow)")
     for rel in (
         "smali_classes7/com/goudong/jd/MainActivity$onResume$1.smali",
+        "smali_classes7/com/goudong/jd/MainActivity$authLauncher$1$1.smali",
         "smali_classes9/com/goudong/jd/ui/auth/AuthActivity$onCreate$1.smali",
     ):
         if not os.path.exists(app(rel)):
@@ -3026,11 +2999,11 @@ def assert_round42_upstream_2_11_40(smali_dec: str) -> None:
           "BuildConfig version consistent with apktool.yml")
 
 
-# #41 上游 2.12.18 跟进（第 43 轮）
+# #41 上游 2.11.50 跟进（第 43 轮）
 # --------------------------------------------------------------------------- #
 def assert_round43_upstream_2_11_49(smali_dec: str) -> None:
     """
-    第 43 轮把上游 2.12.18 移植进开源版（判定链见 tools/upstream-2.12.18/tooling/）：
+    第 43 轮把上游 2.11.50 移植进开源版（判定链见 tools/upstream-2.11.50/tooling/）：
 
       * 喜马拉雅抢兑：`XmlyRushFragment` / `XmlyTimeHelper` / 12 个 Xmly 模型 +
         `PortalRepository.fetchXmlyAccounts / scheduleXmlyWithdraw / queryXmlyLevels`；
@@ -3042,14 +3015,14 @@ def assert_round43_upstream_2_11_49(smali_dec: str) -> None:
       * 我方不变量必须活过移植：两个入口选择器（`RushEntryPicker.installKugou/installElm`）、
         `RushDockInset`、活动序号隐藏、更新检查禁用桩。
 
-    反向注入验证：r43 的一次性注入脚本已清理（同类现役件见 `tools/reverse-injection/`）。
+    反向注入验证：build/r43-reverse-injection.py。
     """
     problems = []
 
     def app(rel: str) -> str:
         return os.path.join(smali_dec, rel)
 
-    # 1) 2.12.18 新类落地
+    # 1) 2.11.50 新类落地
     for rel in (
         "smali_classes9/com/goudong/jd/ui/projects/XmlyRushFragment.smali",
         "smali_classes9/com/goudong/jd/ui/projects/XmlyTimeHelper.smali",
@@ -3064,7 +3037,7 @@ def assert_round43_upstream_2_11_49(smali_dec: str) -> None:
         "smali_classes3/com/goudong/jd/data/model/ElmDailyTaskView.smali",
     ):
         if not os.path.exists(app(rel)):
-            problems.append(f"missing 2.12.18 class: {rel}")
+            problems.append(f"missing 2.11.50 class: {rel}")
 
     # 2) 喜马拉雅抢兑接线（列表页入口 -> ProjectRushFragment.openXmly -> XmlyRushFragment）
     prf = app("smali_classes9/com/goudong/jd/ui/projects/ProjectRushFragment.smali")
@@ -3083,7 +3056,7 @@ def assert_round43_upstream_2_11_49(smali_dec: str) -> None:
         for needle in ("fetchXmlyAccounts", "scheduleXmlyWithdraw", "queryXmlyLevels",
                        "fetchCashBalance", "fetchCashLogs"):
             if not re.search(r'\.method [^\n]*\b' + needle + r'\(', t):
-                problems.append(f"PortalRepository missing 2.12.18 API: {needle}")
+                problems.append(f"PortalRepository missing 2.11.50 API: {needle}")
 
     # 3) 我方跨轮不变量（移植后必须仍在）
     rush = app("smali_classes9/com/goudong/jd/ui/projects/ProjectRushListFragment.smali")
@@ -3154,7 +3127,7 @@ def assert_round43_upstream_2_11_49(smali_dec: str) -> None:
                 problems.append(f"ElmDailyRushFragment: stale 2.11.40 method survived port ({stale})")
     tasks = app("smali_classes6/com/goudong/jd/ui/tasks/TasksFragment.smali")
     if os.path.exists(tasks) and "renderRechargeHubCard" not in io_open(tasks):
-        problems.append("TasksFragment: 2.12.18 recharge hub card missing")
+        problems.append("TasksFragment: 2.11.50 recharge hub card missing")
     home = app("smali_classes4/com/goudong/jd/ui/home/HomeFragment.smali")
     if os.path.exists(home) and "RevenueShareSupport" not in io_open(home) and "coinLogCard" not in io_open(home):
         problems.append("HomeFragment: round-21 coin-log card lost in port")
@@ -3165,12 +3138,12 @@ def assert_round43_upstream_2_11_49(smali_dec: str) -> None:
     #   VerifyError: 'this' argument 'Reference: java.lang.String' not instance of 'Reference: android.widget.TextView'
     # 这里对「双方都改过」的 21 个文件做一次线性类型传播检查（高置信度、零噪音）。
     repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    merge_txt = os.path.join(repo_root, "tools", "upstream-2.12.18", "tooling", "merge.txt")
+    merge_txt = os.path.join(repo_root, "tools", "upstream-2.11.50", "tooling", "merge.txt")
     merge_files = []
     if os.path.exists(merge_txt):
         merge_files = [x.strip() for x in io_open(merge_txt).split("\n") if x.strip()]
     else:
-        mdir = os.path.join(repo_root, "tools", "upstream-2.12.18", "merge")
+        mdir = os.path.join(repo_root, "tools", "upstream-2.11.50", "merge")
         for dp, _dn, fn in os.walk(mdir):
             for name in fn:
                 if name.endswith(".smali"):
@@ -3229,7 +3202,7 @@ def assert_round43_upstream_2_11_49(smali_dec: str) -> None:
     # 对每个方法逐条归一化（寄存器→R、玻璃类→LGLASS）后比对。若同一条指令
     # 形状相同但寄存器号变了（如上游 new-instance v7 / 我们写成 v8），说明 replay
     # 把上游寄存器号一起换了 —— 后面引用该寄存器的行会指向错误类型（真机 VerifyError）。
-    basis = os.path.join(repo_root, "tools", "upstream-2.12.18", "tooling", "merge-basis")
+    basis = os.path.join(repo_root, "tools", "upstream-2.11.50", "tooling", "merge-basis")
     OURS_ONLY = {
         "smali_classes11/com/goudong/jd/ui/common/UiKitKt.smali",
         "smali_classes11/com/goudong/jd/ui/common/UiKitKt$$ExternalSyntheticLambda2.smali",
@@ -3351,8 +3324,8 @@ def assert_round43_upstream_2_11_49(smali_dec: str) -> None:
                      "tint_negative_soft", "goudong_bg_scrim"):
             if f'name="{name}"' not in t:
                 problems.append(f"colors.xml missing {name}")
-        if 'name="brand_primary">#FFFFFFFF<' not in t:
-            problems.append("colors.xml: Fathom Veil palette (brand_primary #FFFFFFFF) lost")
+        if "#FF0A84FF" not in t:
+            problems.append("colors.xml: our iOS palette (brand_primary #FF0A84FF) lost")
     pub = app("res/values/public.xml")
     rcol = app("smali_classes2/com/goudong/jd/R$color.smali")
     if os.path.exists(pub) and os.path.exists(rcol):
@@ -3364,22 +3337,21 @@ def assert_round43_upstream_2_11_49(smali_dec: str) -> None:
     else:
         problems.append("public.xml / R$color.smali missing")
 
-    # 5) 版本：上游 2.11.49 + 本地发行 2.12.18 / versionCode 213
+    # 5) 版本：上游 2.11.49 + 本地发行 2.11.50 / versionCode 176
     yml = os.path.join(smali_dec, "apktool.yml")
     bc = app("smali_classes7/com/goudong/jd/BuildConfig.smali")
     if os.path.exists(yml):
         t = io_open(yml)
-        if "versionName: 2.12.18" not in t or "versionCode: 213" not in t:
-            problems.append("apktool.yml is not 2.12.18 (213)")
+        if "versionName: 2.11.50" not in t or "versionCode: 176" not in t:
+            problems.append("apktool.yml is not 2.11.50 (176)")
     if os.path.exists(bc):
         t = io_open(bc)
-        if 'VERSION_NAME:Ljava/lang/String; = "2.12.18"' not in t or (
-            "VERSION_CODE:I = 213" not in t and "VERSION_CODE:I = 0xd5" not in t):
-            problems.append("BuildConfig is not 2.12.18 (213)")
+        if 'VERSION_NAME:Ljava/lang/String; = "2.11.50"' not in t or "VERSION_CODE:I = 176" not in t:
+            problems.append("BuildConfig is not 2.11.50 (176)")
 
     check(41, not problems, "; ".join(problems) if problems else
           "upstream 2.11.49 ported (round 43): xmly rush + cash/revenue-share + design system in place, "
-          "our rush pickers / dock inset / palette survived, release version 2.12.18 (213)")
+          "our rush pickers / dock inset / palette survived, release version 2.11.50 (176)")
 
 
 def _shim_dir() -> str:
@@ -3531,129 +3503,6 @@ def assert_diag_net(smali_dec: str, smali14: str) -> None:
           "records method/path/code/ms/error without body or query")
 
 
-def assert_round45_upstream_2_12_18(smali_dec: str) -> None:
-    """#46 第 45 轮：上游 2.11.49 → 2.12.18 移植（高德 / NCM / 协议位 / 登录位）。"""
-    problems = []
-    app = lambda rel: os.path.join(smali_dec, rel)
-    for cls in ("GaodeRushFragment", "GaodeTimeHelper", "NcmRushFragment", "NcmTimeHelper",
-                "ProtocolSlotPanel", "ChannelSlotScan", "NotificationPopupDialog",
-                "LoginSlotSession", "SecurePrefs"):
-        hits = []
-        for dex in sorted(os.listdir(smali_dec)):
-            if not dex.startswith("smali"):
-                continue
-            p2 = os.path.join(smali_dec, dex, "com", "goudong", "jd")
-            for dp, _, fn in os.walk(p2):
-                if f"{cls}.smali" in fn:
-                    hits.append(os.path.join(dp, f"{cls}.smali"))
-        if not hits:
-            problems.append(f"upstream 2.12.18 class missing: {cls}")
-    # 新仓的三方合并必须保住我方的注入点
-    home = app("smali_classes4/com/goudong/jd/ui/home/HomeFragment.smali")
-    if not os.path.exists(home):
-        problems.append("HomeFragment.smali missing")
-    else:
-        t = io_open(home)
-        if "renderHome(Lcom/goudong/jd/data/model/PortalHomeSnapshot;Z)V" not in t:
-            problems.append("HomeFragment.renderHome(snapshot, Z) signature missing")
-        if "Lcom/example/liquidglass/HomeFirstCut;" not in t:
-            problems.append("HomeFirstCut hook lost after the 2.12.18 merge")
-    # 上游下线的东西不能再复活
-    for rel in ("smali_classes9/com/goudong/jd/ui/projects/KugouRushHubFragment$onCreateView$2$2.smali",):
-        if os.path.exists(app(rel)):
-            problems.append(f"dead class revived by the merge: {rel}")
-    for rel in ("smali_classes7/com/goudong/jd/MainActivity$authLauncher$1$1.smali",):
-        if os.path.exists(app(rel)):
-            problems.append(f"pre-2.11.40 auth chain revived: {rel}")
-    # 版本
-    yml = os.path.join(smali_dec, "apktool.yml")
-    if os.path.exists(yml):
-        y = io_open(yml)
-        if not re.search(r"^\s*versionName: 2\.12\.18$", y, re.M):
-            problems.append("apktool.yml versionName is not 2.12.18")
-        if not re.search(r"^\s*versionCode: 213$", y, re.M):
-            problems.append("apktool.yml versionCode is not 213")
-    check(46, not problems, "; ".join(problems) if problems else
-          "upstream 2.12.18 ported (round 45): gaode / ncm rush + login & channel slots + protocol slot panel"
-          " + notification popup + secure prefs; our hooks survived, version 2.12.18 (213)")
-
-
-def assert_round46_fathom_veil(smali_dec: str, smali14: str) -> None:
-    """#47 第 46 轮：Fathom Veil 界面（暮色深海蓝地面 + 半透明静卡 + 唯一白胶囊）。"""
-    problems = []
-    app = lambda rel: os.path.join(smali_dec, rel)
-    ground = app("res/drawable/gd_fathom_ground.xml")
-    if not os.path.exists(ground):
-        problems.append("res/drawable/gd_fathom_ground.xml missing")
-    else:
-        g = io_open(ground)
-        for hexv in ("#ff175E91", "#ff1B5290", "#ff234685", "#6B3C8FC4", "#8C1C3379"):
-            if hexv.lower() not in g.lower():
-                problems.append(f"ground drawable missing stop {hexv}")
-        if 'android:type="radial"' not in g:
-            problems.append("ground drawable missing the radial bloom/undertow")
-    for rel in ("res/values/styles.xml", "res/values-night/styles.xml"):
-        p2 = app(rel)
-        if not os.path.exists(p2):
-            continue
-        t = io_open(p2)
-        if "@drawable/gd_fathom_ground" not in t:
-            problems.append(f"{rel}: Theme.AndroidJD windowBackground is not the Fathom ground")
-        if '<item name="android:windowLightStatusBar">true</item>' in t:
-            problems.append(f"{rel}: light status-bar glyphs left on (white type needs dark chrome)")
-    colors = app("res/values/colors.xml")
-    if os.path.exists(colors):
-        c = io_open(colors)
-        for name, val in (("text_primary", "#FFFFFFFF"), ("surface_card", "#1AFFFFFF"),
-                          ("border_default", "#47FFFFFF"), ("text_muted", "#9EFFFFFF")):
-            if f'name="{name}">{val}<' not in c:
-                problems.append(f"colors.xml {name} is not {val}")
-    # 工厂挂点
-    uikit = app("smali_classes11/com/goudong/jd/ui/common/UiKitKt.smali")
-    if not os.path.exists(uikit):
-        problems.append("UiKitKt.smali missing")
-    else:
-        u = io_open(uikit)
-        for needle in ("FathomVeil;->styleVeil(Landroid/view/View;)V",
-                       "FathomVeil;->stylePrimary(Landroid/widget/TextView;)V",
-                       "FathomVeil;->styleSecondary(Landroid/widget/TextView;)V",
-                       "FathomVeil;->styleChip(Landroid/widget/TextView;Z)V",
-                       "FathomVeil;->styleInput(Landroid/view/View;)V"):
-            if needle not in u:
-                problems.append(f"UiKitKt missing Fathom hook {needle}")
-    typo = app("smali_classes11/com/goudong/jd/ui/common/AppTypographyKt.smali")
-    if os.path.exists(typo) and "FathomVeil;->styleTextAuto" not in io_open(typo):
-        problems.append("AppTypographyKt not wired to FathomVeil.styleTextAuto")
-    # classes14：新的材质/绘图类
-    for cls in ("FathomVeil", "FathomVeil$SeascapeDrawable"):
-        p3 = os.path.join(smali14, "com", "example", "liquidglass", f"{cls}.smali")
-        if not os.path.exists(p3):
-            problems.append(f"classes14 missing {cls}")
-    fv = os.path.join(smali14, "com", "example", "liquidglass", "FathomVeil.smali")
-    if os.path.exists(fv):
-        t = io_open(fv)
-        for sym in ("styleVeil", "stylePrimary", "styleChip", "styleTextAuto", "seascape", "tintDock"):
-            if sym not in t:
-                problems.append(f"FathomVeil missing {sym}")
-    home = app("smali_classes4/com/goudong/jd/ui/home/HomeFragment.smali")
-    if os.path.exists(home) and "HomeFirstCut" not in io_open(home):
-        problems.append("home no longer renders through HomeFirstCut")
-    nav_kt = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                          "liquidglass", "shim", "LiquidGlassNavBar.kt")
-    nav_smali = os.path.join(smali14, "com", "goudong", "jd", "ui", "common", "LiquidGlassNavBar.smali")
-    tint_ok = False
-    if os.path.exists(nav_kt):
-        tint_ok = "0xFF20427F" in io_open(nav_kt)
-    if not tint_ok and os.path.exists(nav_smali):
-        # smali prints the value as the signed 32-bit form (-0xdfbd81)
-        t = io_open(nav_smali).lower()
-        tint_ok = "0xff20427f" in t or "-0xdfbd81" in t
-    if not tint_ok:
-        problems.append("dock glass tint is not the Fathom water colour (#20427F)")
-    check(47, not problems, "; ".join(problems) if problems else
-          "round-46: Fathom Veil applied — dusk-blue ground + bloom/undertow, veil cards (white 10% + fading"
-          " keyline), one white capsule, white-only type, dock tinted #20427F, code-drawn seascape hero")
-
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--apk", required=True)
@@ -3705,8 +3554,6 @@ def main() -> int:
     assert_round41_daily_auto_checkin(args.src, args.smali_dec, args.smali14)
     assert_round42_upstream_2_11_40(args.smali_dec)
     assert_round43_upstream_2_11_49(args.smali_dec)
-    assert_round45_upstream_2_12_18(args.smali_dec)
-    assert_round46_fathom_veil(args.smali_dec, args.smali14)
     assert_diag_core(args.smali14)
     assert_diag_export()
     assert_diag_coverage()
@@ -3715,10 +3562,10 @@ def main() -> int:
 
     failed = [n for n, ok, _ in RESULTS if not ok]
     seen = {n for n, _, _ in RESULTS}
-    for expected in range(1, 48):
+    for expected in range(1, 46):
         if expected not in seen:
             failed.append(expected)
-    print(f"== {'ALL 47 ASSERTIONS PASSED' if not failed else 'FAILED: ' + str(sorted(set(failed)))} ==")
+    print(f"== {'ALL 45 ASSERTIONS PASSED' if not failed else 'FAILED: ' + str(sorted(set(failed)))} ==")
     return 1 if failed else 0
 
 

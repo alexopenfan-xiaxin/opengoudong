@@ -169,7 +169,7 @@ bash tools/local-build.sh
 | UiKitKt.smali `GlassCard` / `GlassToast;->show` | 6（3 方法 × new+init）/ 2 ✓ |
 | `res/values/colors.xml` | `brand_primary=#FF0A84FF`、`brand_secondary=#FF5E5CE6`、`text_primary=#FF1C1C1E`、`chip_bg=#1F787880`、`border_default=#263C3F43` ✓ |
 | `res/values-night/colors.xml` | `brand_primary=#FF64D2FF`、`surface_card=#FF1C1C1E`、`text_primary=#FFFFFFFF` ✓ |
-| 黑元素基线工具 | `node tools/ui-black-scan.mjs archive/2026-10-ui-pixel-analysis/_img_analysis`（2026-11-14 归档前是根目录 `_img_analysis/`）在历史截图上复现 audit 全部热点（登录表单 55% / 按钮 33.8% / 药丸 26%），可用作装机回归 ✓ |
+| 黑元素基线工具 | `node tools/ui-black-scan.mjs _img_analysis` 在历史截图上复现 audit 全部热点（登录表单 55% / 按钮 33.8% / 药丸 26%），可用作装机回归 ✓ |
 
 ### 幂等
 `patch-round37.mjs` 对已打过的树重跑走 resume 分支（`resume: UiKitKt already carries round-37 changes`），

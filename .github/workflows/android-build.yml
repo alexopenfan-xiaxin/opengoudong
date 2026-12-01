@@ -99,7 +99,7 @@ jobs:
         run: node tools/patch-theme.mjs build/dec tools/theme.json
 
       - name: Apply brand (app name / icon / package com.goudong.open)
-        run: node tools/patch-brand.mjs build/dec com.goudong.open 2.12.18
+        run: node tools/patch-brand.mjs build/dec com.goudong.open 2.11.50
 
       - name: Disable update check (user request)
         run: node tools/patch-update.mjs build/dec
@@ -230,19 +230,8 @@ jobs:
       # ------------------- round 44: in-app diagnostics logging (chain tail, version authority)
       # 日志体系在 shim（DiagLog/DiagExport/DiagTrace/DiagNet/DiagUi）+ patch-crashcatcher 两处织入；
       # 本步骤是补丁链尾：版本号 2.11.50 / versionCode 176 由它落定。
-      - name: Patch round-44 (diagnostics logging)
+      - name: Patch round-44 (diagnostics logging; version authority)
         run: node tools/patch-round44.mjs build/dec
-
-      # ------------------- round 45: follow upstream 2.11.49 -> 2.12.18 (chain tail)
-      # 高德抢兑 / 农行·农商抢兑 / 登录位·频道位 / 协议位面板 / 通知弹窗 / SecurePrefs(Tink)。
-      # 移植产物在 tools/upstream-2.12.18/{files,delete.txt}（描述符级方法三方合并 +
-      # 坏标签/越界寄存器整方法回退，判定链见 tooling/README.md）；本步骤写 2.12.18/213。
-      - name: Round 45 follow upstream 2.12.18 (gaode/ncm rush + slots + protocol panel)
-        run: node tools/patch-round45.mjs build/dec
-
-      # ------------------- round 46: Fathom Veil UI (dusk-blue ground + veils + one capsule)
-      - name: Round 46 Fathom Veil UI
-        run: node tools/patch-fathom.mjs build/dec
 
       # ---------------------------------------------------------------- Task 4
       - name: Build classes14.dex and stage smali / native lib
@@ -292,18 +281,14 @@ jobs:
             --src build/lg-src \
             --zipalign "$BT/zipalign" \
             --apksigner "$BT/apksigner" \
-            --expect-dex 15
+            --expect-dex 14
 
       # ---------------------------------------------------------------- Task 6
       - name: Upload artifact
-        # tag 构建的产物已挂到 Release，不再重复占 artifact 存储额度；
-        # 手动/分支调试构建只留 1 天（Free 计划 artifact 额度仅 500MB）。
-        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
         uses: actions/upload-artifact@v4
         with:
           name: goudong-patched-apk
           path: build/goudong-patched.apk
-          retention-days: 1
           if-no-files-found: error
 
       - name: Attach to release

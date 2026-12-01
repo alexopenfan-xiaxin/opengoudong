@@ -29,11 +29,6 @@
 # 注意：apktool 构建资源时会把自带的 aapt2 解到 java.io.tmpdir 并执行；某些机器的
 # /tmp 挂了 noexec（本机就如此，报 "Exec failed, error: 13 (Permission denied)"），
 # 所以这里把 java.io.tmpdir 指到 build/tmp。
-#
-# 同理 apktool 会在 $user.home/.local/share/apktool/framework 落 framework 目录；
-# 本机 JVM 的 user.home 是 /home/node（**只读**），解码直接死在
-#   "AndrolibException: Could not create framework directory"，
-# 所以所有 apktool 调用都必须显式 -Duser.home=build/home（见 APKTOOL_HOME）。
 set -euo pipefail
 
 MODE="${1:-}"
@@ -54,7 +49,6 @@ ROOT="${ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 cd "$ROOT"
 
 JAVA_BIN="${JAVA_HOME:+$JAVA_HOME/bin/}java"
-APKTOOL_HOME="$ROOT/build/home"   # apktool 的 user.home（framework 落盘位置；本机 ~ 只读）
 command -v node >/dev/null || { echo "[local] FATAL: node not found" >&2; exit 1; }
 command -v python3 >/dev/null || { echo "[local] FATAL: python3 not found" >&2; exit 1; }
 "$JAVA_BIN" -version >/dev/null 2>&1 || { echo "[local] FATAL: java not found (set JAVA_HOME)" >&2; exit 1; }
@@ -111,8 +105,7 @@ fi
 if [ "$need_decode" = 1 ]; then
   log "3/9 decode (apktool -> build/dec-raw)"
   rm -rf "$DEC_RAW"
-  mkdir -p "$APKTOOL_HOME"
-  "$JAVA_BIN" -Duser.home="$APKTOOL_HOME" -Djava.io.tmpdir="$ROOT/build/tmp" -jar build/tools/apktool.jar d -f goudong.apk -o "$DEC_RAW"
+  "$JAVA_BIN" -Djava.io.tmpdir="$ROOT/build/tmp" -jar build/tools/apktool.jar d -f goudong.apk -o "$DEC_RAW"
 else
   log "3/9 增量：复用 build/dec-raw（apktool 原始解码；--full 可强制重新解码）"
 fi
@@ -128,7 +121,7 @@ node tools/patch-tasks.mjs build/dec
 node tools/patch-push.mjs build/dec tools/theme.json
 node tools/patch-background.mjs build/dec
 log "4b/9 patch-brand（应用名/图标/包名 com.goudong.open）"
-node tools/patch-brand.mjs build/dec com.goudong.open 2.12.18
+node tools/patch-brand.mjs build/dec com.goudong.open 2.11.50
 log "5/9 patch-tablayout（契约表改写 proto，修 Tab.setText 链式返回）"
 node tools/patch-tablayout.mjs build/dec
 log "6/9 patch-uikit / patch-widgets / patch-crashcatcher（早崩取证）/ patch-noresume-reload（切页不重载）/ patch-activity-page（仅序号隐藏；分页已于第 30 轮删除）"
@@ -165,16 +158,12 @@ log "6n/9 patch-round42（跟进上游 2.11.34 → 2.11.40：登录/会话重构
 node tools/patch-round42.mjs build/dec
 log "6o/9 patch-round43（跟进上游 2.11.40 → 2.11.49：喜马拉雅抢兑 / 现金·分成 / 设计系统；写 2.11.49/175，链尾由 round44 叠加）"
 node tools/patch-round43.mjs build/dec
-log "6p/9 patch-round44（日志体系重构）"
+log "6p/9 patch-round44（日志体系重构；补丁链尾，版本号 2.11.50/176 权威）"
 node tools/patch-round44.mjs build/dec
-log "6q/9 patch-round45（跟进上游 2.11.49 → 2.12.18：高德/农行抢兑、登录位·频道位、协议位面板；写 2.12.18/213）"
-node tools/patch-round45.mjs build/dec
-log "6r/9 patch-fathom（第 46 轮 Fathom Veil：暮色深海蓝地面 + 半透明静卡 + 唯一白胶囊）"
-node tools/patch-fathom.mjs build/dec
 log "7/9 build-dex（d8 + baksmali -> smali_classes14）"
 bash tools/liquidglass/build-dex.sh
 log "8/9 rebuild / align / sign（固定密钥）"
-"$JAVA_BIN" -Duser.home="$APKTOOL_HOME" -Djava.io.tmpdir="$ROOT/build/tmp" -jar build/tools/apktool.jar b build/dec -o build/unsigned.apk
+"$JAVA_BIN" -Djava.io.tmpdir="$ROOT/build/tmp" -jar build/tools/apktool.jar b build/dec -o build/unsigned.apk
 "$BT/zipalign" -P 16 -f 4 build/unsigned.apk build/aligned.apk
 "$BT/apksigner" sign \
   --ks tools/signing/goudong-signing.keystore --ks-pass pass:android --key-pass pass:android \
@@ -188,7 +177,7 @@ python3 tools/liquidglass/verify.py \
   --src build/lg-src \
   --zipalign "$BT/zipalign" \
   --apksigner "$BT/apksigner" \
-  --expect-dex 15
+  --expect-dex 14
 echo
 echo "[local] DONE: build/goudong-patched.apk"
 sha256sum build/goudong-patched.apk

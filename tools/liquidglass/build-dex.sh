@@ -131,7 +131,7 @@ OLD_DIR="$DEC/smali_classes11/com/goudong/jd/ui/common"
 OLD_FILES=$(find "$OLD_DIR" -maxdepth 1 -name 'LiquidGlassNavBar*.smali' | sort)
 OLD_COUNT=$(printf '%s\n' "$OLD_FILES" | grep -c . || true)
 log "removing $OLD_COUNT old LiquidGlassNavBar smali files"
-[ "$OLD_COUNT" -le 9 ] || { echo "[dex] FATAL: unexpected number of old nav bar smali files: $OLD_COUNT" >&2; exit 1; }
+[ "$OLD_COUNT" -eq 9 ] || { echo "[dex] FATAL: expected 9 old nav bar smali files, got $OLD_COUNT" >&2; exit 1; }
 printf '%s\n' "$OLD_FILES" | while read -r f; do [ -n "$f" ] && rm -f "$f"; done
 
 # --- 原生库（16KB 对齐要求只满足 arm64） ------------------------------------- #

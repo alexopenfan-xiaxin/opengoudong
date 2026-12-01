@@ -12,9 +12,5 @@ __pycache__/
 *.pyc
 .DS_Store
 
-# archive：侦察证据与截图（体积大、含 CK / 二维码 / 内网地址）只留本地，不进任何仓库
-archive/2026-10-kugou-recon/
-archive/2026-10-ui-pixel-analysis/
-
 # 公开仓库不包含官方原始安装包（构建时自备）
 goudong.apk
