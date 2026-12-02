@@ -2,7 +2,10 @@
 
 package com.example.liquidglass
 
+import android.content.ContentValues
 import android.content.Context
+import android.os.Build
+import android.provider.MediaStore
 import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
@@ -40,6 +43,23 @@ object BootTrap {
         val line = "${ts.format(Date())} $text\n"
         for (f in targets(ctx)) {
             runCatching { f.appendText(line) }
+        }
+        // 公共 Download 走 MediaStore（该机型上旧版导出成功过，说明这条路可写）
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching {
+                val resolver = ctx.contentResolver
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, "goudong-boot.log")
+                    put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/goudong-diag")
+                }
+                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                if (uri != null) {
+                    runCatching {
+                        resolver.openOutputStream(uri, "wa")?.use { it.write(line.toByteArray()) }
+                    }
+                }
+            }
         }
     }
 

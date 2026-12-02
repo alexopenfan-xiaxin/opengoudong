@@ -48,6 +48,33 @@ const report = [];
   report.push('AndroidApp.onCreate instrumented');
 }
 
+// AndroidApp.attachBaseContext：provider 初始化之前就跑，能抓到「进 App 前就崩」的栈
+{
+  const p = find(APP);
+  let t = readFileSync(p, 'utf8');
+  if (!t.includes('attachBaseContext')) {
+    t += `
+.method protected attachBaseContext(Landroid/content/Context;)V
+    .locals 1
+    .param p1, "base"    # Landroid/content/Context;
+
+    # boot probe: 最早的一根线（ContentProvider 初始化在本方法之后）
+    invoke-static {p1}, ${BT}->begin(Landroid/content/Context;)V
+
+    invoke-super {p0, p1}, Landroid/app/Application;->attachBaseContext(Landroid/content/Context;)V
+
+    const-string v0, "afterAttachBaseContext"
+
+    invoke-static {v0}, ${BT}->mark(Ljava/lang/String;)V
+
+    return-void
+.end method
+`;
+    writeFileSync(p, t);
+    report.push('AndroidApp.attachBaseContext instrumented');
+  }
+}
+
 // MainActivity.onCreate：入口打点
 {
   const p = find(MAIN);
